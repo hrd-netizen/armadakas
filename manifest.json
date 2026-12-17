@@ -1,0 +1,21 @@
+{
+  "name": "ArmadaKas — Manajemen Transportasi",
+  "short_name": "ArmadaKas",
+  "description": "GPS tracking, order & dispatch, e-document, penagihan, dan pembukuan armada.",
+  "start_url": "./index.html#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0F1C",
+  "theme_color": "#0A0F1C",
+  "lang": "id",
+  "icons": [
+    { "src": "./img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tugas Sopir", "url": "./index.html#/tugas", "icons": [{ "src": "./img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Lacak Kiriman", "url": "./index.html#/lacak", "icons": [{ "src": "./img/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
