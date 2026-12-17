@@ -250,7 +250,7 @@ var Ekspor = {
     return muatSkrip('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').then(function () { return muatSkrip('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'); }).then(function () {
       var doc = new window.jspdf.jsPDF({ orientation: kolom.length > 6 ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' }), set = Sesi.boot.set || {};
       doc.setFillColor(255, 122, 26); doc.rect(0, 0, doc.internal.pageSize.getWidth(), 6, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(set.nama_perusahaan || 'ArmadaKas', 40, 40);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(set.nama_perusahaan || 'PT. Mega Corindo Asia - Logistic and Transportation', 40, 40);
       doc.setFontSize(11); doc.setTextColor(80); doc.text(judul, 40, 58); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text('Dicetak ' + tglJam(new Date()) + ' oleh ' + Sesi.boot.me.nama, 40, 72);
       var y = 84; Object.keys(ringkas || {}).forEach(function (k, i) { doc.text(k + ': ' + ringkas[k], 40 + (i % 3) * 200, y + Math.floor(i / 3) * 12); }); y += Math.ceil(Object.keys(ringkas || {}).length / 3) * 12 + 6;
       doc.autoTable({ startY: y, head: [kolom.map(function (c) { return c.l; })], body: baris.map(function (r) { return kolom.map(function (c) { var v = r[c.k]; if (v === null || v === undefined) return ''; return c.t === 'rp' ? rp(v) : c.t === 'tgl' ? tgl(v) : c.t === 'pct' ? v + '%' : String(v); }); }),

@@ -21,7 +21,7 @@ var Antrean = {
     if (this.db) return Promise.resolve(this.db);
     var self = this;
     return new Promise(function (ok) {
-      try { var r = indexedDB.open('armadakas', 1); r.onupgradeneeded = function () { r.result.createObjectStore('antre', { keyPath: 'id' }); }; r.onsuccess = function () { self.db = r.result; ok(self.db); }; r.onerror = function () { ok(null); }; } catch (e) { ok(null); }
+      try { var r = indexedDB.open('megacorindo', 1); r.onupgradeneeded = function () { r.result.createObjectStore('antre', { keyPath: 'id' }); }; r.onsuccess = function () { self.db = r.result; ok(self.db); }; r.onerror = function () { ok(null); }; } catch (e) { ok(null); }
     });
   },
   semua: function () { return this.buka().then(function (db) { if (!db) { try { return JSON.parse(localStorage.getItem('ak_antre') || '[]'); } catch (e) { return []; } } return new Promise(function (ok) { var t = db.transaction('antre').objectStore('antre').getAll(); t.onsuccess = function () { ok((t.result || []).sort(function (a, b) { return a.t - b.t; })); }; t.onerror = function () { ok([]); }; }); }); },
@@ -100,7 +100,7 @@ var SopirUI = {
   },
   ubahLokal: function (no, status) { var d = this.tugasCache(); if (!d) return; d.tugas.forEach(function (t) { if (t.no_order === no) { t.status = status; t.berikut = URUT_STATUS[URUT_STATUS.indexOf(status) + 1] || ''; t.jejak = (t.jejak || []).concat([{ s: status, t: new Date().toISOString() }]); } }); localStorage.setItem('ak_tugas', JSON.stringify(d)); },
   kepala: function (judul, sub, kanan) {
-    return '<div class="sopir-atas"><div class="wadah"><div class="baris antara nowrap"><div class="baris nowrap"><span class="kotak-ikon bulat" style="width:52px;height:52px">' + ik('truk', 'lg') + '</span><div><h2 style="font-size:24px;font-weight:800">' + judul + '</h2><div class="mut kecil">' + (sub || 'ArmadaKas Driver') + '</div></div></div>' + (kanan || '<a class="ikon-btn" href="#/profil" style="border:1px solid var(--border-hi)" aria-label="Profil">' + ik('lonceng') + '</a>') + '</div>' +
+    return '<div class="sopir-atas"><div class="wadah"><div class="baris antara nowrap"><div class="baris nowrap"><span class="kotak-ikon bulat" style="width:52px;height:52px">' + ik('truk', 'lg') + '</span><div><h2 style="font-size:24px;font-weight:800">' + judul + '</h2><div class="mut kecil">' + (sub || 'PT. Mega Corindo Asia · Sopir') + '</div></div></div>' + (kanan || '<a class="ikon-btn" href="#/profil" style="border:1px solid var(--border-hi)" aria-label="Profil">' + ik('lonceng') + '</a>') + '</div>' +
       '<div class="baris rapat" style="margin-top:14px" id="indGps"></div></div></div>';
   },
   indikator: function () {
@@ -367,7 +367,7 @@ Router.daftar('profil', {
         '<div class="kartu tumpuk"><h3>Status aplikasi</h3><div class="baris antara"><span>GPS</span><span class="' + (GPS.galat ? 'merah' : 'biru') + ' tebal">' + esc(GPS.galat || (GPS.aktif ? 'Aktif (tiap ' + Math.round(GPS.intervalMs() / 60000) + ' menit)' : 'Siaga')) + '</span></div><div class="baris antara"><span>Terakhir terkirim</span><span>' + (GPS.terakhirKirim ? tglJam(new Date(GPS.terakhirKirim)) : '-') + '</span></div><div class="baris antara"><span>Data menunggu dikirim</span><b class="' + (n ? 'oranye' : '') + '">' + n + '</b></div>' +
         '<div class="baris"><button class="btn" data-aksi="kirimSkrg">' + ik('segarkan') + 'Kirim sekarang</button><button class="btn" data-aksi="tesGps">' + ik('gps') + 'Tes GPS</button></div></div>' +
         '<div class="kartu tumpuk"><button class="btn penuh" data-aksi="pasang">' + ik('hp') + 'Pasang di layar utama</button><button class="btn penuh" data-aksi="sandi">' + ik('kunci') + 'Ubah kata sandi</button><button class="btn penuh garis-merah" data-aksi="keluar">' + ik('keluar') + 'Keluar</button></div>' +
-        '<p class="tengah mini mut">ArmadaKas v' + esc((Sesi.boot && Sesi.boot.versi) || '') + ' · Biarkan aplikasi terbuka selama perjalanan agar GPS terkirim (layar boleh redup).</p></div></div>';
+        '<p class="tengah mini mut">PT. Mega Corindo Asia - Logistic and Transportation v' + esc((Sesi.boot && Sesi.boot.versi) || '') + ' · Biarkan aplikasi terbuka selama perjalanan agar GPS terkirim (layar boleh redup).</p></div></div>';
       SopirUI.indikator();
       ctx.aksi('kirimSkrg', function (b) { sibuk(b, Antrean.kirim().then(function () { toast(Antrean.n ? Antrean.n + ' data masih menunggu sinyal.' : 'Semua data terkirim.', Antrean.n ? 'peringatan' : 'ok'); Router.segarkanDiam(); })); });
       ctx.aksi('tesGps', function (b) { sibuk(b, GPS.kirimTitik('Status').then(function (p) { toast(p ? 'Lokasi terkirim (±' + p.acc + ' m).' : GPS.galat, p ? 'ok' : 'galat'); Router.segarkanDiam(); })); });

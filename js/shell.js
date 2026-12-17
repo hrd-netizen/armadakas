@@ -14,7 +14,7 @@ var BADGE_MENU = { persetujuan: 'persetujuan', keuangan: 'keuangan', invoice: 'i
 
 var Shell = {
   jenis: null, aktif: null, pasangPWA: null,
-  logo: function (gelap) { var n = (Sesi.boot && Sesi.boot.set && Sesi.boot.set.nama_perusahaan) || (window.PUB && PUB.set && PUB.set.nama_perusahaan) || ''; return '<a href="#/" class="logo"><span class="kotak' + (gelap ? ' gelap' : '') + '">' + ik('truk') + '</span><span>ArmadaKas</span></a>'; },
+  logo: function (gelap) { var n = (Sesi.boot && Sesi.boot.set && Sesi.boot.set.nama_perusahaan) || (window.PUB && PUB.set && PUB.set.nama_perusahaan) || ''; return '<a href="#/" class="logo"><span class="kotak' + (gelap ? ' gelap' : '') + '">' + ik('truk') + '</span><span class="merek"><b>PT. Mega Corindo Asia</b><small>Logistic and Transportation</small></span></a>'; },
   pasang: function (jenis, id) {
     var nav = $('#nav'), bawah = $('#navBawah');
     document.body.classList.toggle('punya-nav-bawah', jenis === 'kantor' || jenis === 'sopir');

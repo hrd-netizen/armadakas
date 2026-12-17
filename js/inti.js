@@ -236,7 +236,7 @@ var Router = {
     el.className = 'isi-hal'; el.dataset.hal = r.id;
     var lama = this.rute && this.rute.id === r.id && diam;
     Shell.pasang(def.shell || (def.publik ? 'publik' : (Sesi.peran === 'Sopir' ? 'sopir' : 'kantor')), r.id);
-    document.title = (def.judul ? (typeof def.judul === 'function' ? def.judul(r) : def.judul) + ' · ' : '') + 'ArmadaKas';
+    document.title = (def.judul ? (typeof def.judul === 'function' ? def.judul(r) : def.judul) + ' · ' : '') + 'PT. Mega Corindo Asia - Logistic and Transportation';
     var penangan = [], nanti = [];
     var ctx = { el: el, q: r.q, params: r.params, id: r.id, seq: seq, basi: function () { return seq !== self.seq; },
       on: function (ev, sel, fn) { var h = function (e) { var t = e.target.closest && e.target.closest(sel); if (t && el.contains(t)) fn.call(t, e, t); }; el.addEventListener(ev, h); penangan.push(h); },
