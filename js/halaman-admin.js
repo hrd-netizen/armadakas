@@ -26,14 +26,33 @@ function formMaster(tabel, row, cb) {
     if (t === 'sopir') return isian(f[1], sel(k, mst('sopir').map(function (s) { return { v: s.id_sopir, l: s.nama }; }), v, { kosong: '—' }));
     if (t === 'armada') return isian(f[1], sel(k, mst('armada').map(function (a) { return { v: a.id_armada, l: a.nopol + ' · ' + a.jenis }; }), v, { kosong: '—' }));
     if (t.indexOf('multi:') === 0) { var pil = Array.isArray(v) ? v : (v ? String(v).split(',') : ['WA']); return isian(f[1], '<div class="baris">' + t.slice(6).split(',').map(function (o) { return '<label class="cek"><input type="checkbox" name="' + k + '" data-grup="1" value="' + o + '"' + (pil.indexOf(o) >= 0 ? ' checked' : '') + '>' + o + '</label>'; }).join('') + '</div>'); }
+    if (tabel === 'Armada' && k === 'jenis') {
+      var opJ = ((Sesi.boot.enum || {}).jenis_armada || []).slice(); if (v && opJ.indexOf(v) < 0) opJ.push(v);
+      return '<div class="isian"><label>' + esc(f[1]) + '</label>' + sel(k, opJ.concat([{ v: '__baru__', l: '+ Jenis baru…' }]), v || '', { kosong: '— Pilih —' }) +
+        '<input class="input" name="jenis_baru" id="inJenisBaru" maxlength="30" placeholder="Tulis jenis baru, mis. Trailer" style="margin-top:8px;display:none" autocomplete="off">' +
+        '<div class="kecil mut" id="infoJenisBaru" style="display:none;margin-top:4px">Jenis baru otomatis ditambahkan ke daftar pilihan Armada, Tarif, dan Order.</div></div>';
+    }
     if (t.indexOf('sel:') === 0) { var op = t.slice(4) === 'jenis_armada' ? (Sesi.boot.enum || {}).jenis_armada : t.slice(4).split(','); return isian(f[1], sel(k, op, v || (k === 'status' ? op[0] : ''), { kosong: k === 'status' ? undefined : '— Pilih —' })); }
     return isian(f[1], inp(k, v, { ph: f[3] || '' }));
   }).join('') + '</div>' + (tabel === 'Sopir' && !row.id_pengguna ? '<label class="cek"><input type="checkbox" name="buat_akun" checked> Buat akun login aplikasi sopir (sandi dikirim lewat WA)</label>' : '') + '</form>';
   var m = modal({ judul: (baru ? 'Tambah ' : 'Ubah ') + tabel, ukuran: 'lebar', isi: html, kaki: (!baru && Sesi.peran === 'Owner' ? '<button class="btn garis-merah" id="bNonaktif" style="margin-right:auto">' + ik('larang', 'sm') + 'Nonaktifkan</button>' : '') + (!baru && tabel === 'Pengguna' ? '<button class="btn" id="bReset">' + ik('kunci', 'sm') + 'Reset sandi via WA</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="bMst">Simpan</button>' });
   var f = $('#fMst', m.el);
+  var pilJenis = tabel === 'Armada' ? f.querySelector('[name=jenis]') : null, inJB = $('#inJenisBaru', m.el);
+  if (pilJenis && inJB) pilJenis.addEventListener('change', function () {
+    var on = pilJenis.value === '__baru__'; inJB.style.display = on ? '' : 'none'; $('#infoJenisBaru', m.el).style.display = on ? '' : 'none'; if (on) inJB.focus();
+  });
+  if (inJB) inJB.addEventListener('input', function () { inJB.classList.remove('salah'); var g = inJB.parentNode.querySelector('.galat'); if (g) g.remove(); });
   $('#bMst', m.el).onclick = function () {
     var d = bacaForm(f); if (!baru) d[PK_MASTER[tabel]] = row[PK_MASTER[tabel]]; if (d.sandi === '') delete d.sandi;
-    sibuk(this, T('mst.simpan', { tabel: tabel, data: d }).then(function (r) { m.tutup(); toast(tabel + ' tersimpan.', 'ok'); perbaruiMasterBoot(); if (cb) cb(r); else Router.segarkanDiam(); }).catch(function (er) { tampilGalat(f, er); toast(pesanGalat(er), 'galat'); }));
+    if (tabel === 'Armada') {
+      if (d.jenis === '__baru__') {
+        var jb = String(d.jenis_baru || '').replace(/\s+/g, ' ').trim();
+        if (!jb) { tampilGalat(f, { fields: { jenis_baru: 'Tulis nama jenis armada baru' } }); toast('Tulis nama jenis armada baru.', 'galat'); inJB.focus(); return; }
+        d.jenis = jb;
+      }
+      delete d.jenis_baru;
+    }
+    sibuk(this, T('mst.simpan', { tabel: tabel, data: d }).then(function (r) { var jbBaru = r && r._jenis_armada; if (jbBaru && Sesi.boot.enum) Sesi.boot.enum.jenis_armada = r._jenis_armada; m.tutup(); toast(jbBaru ? 'Armada tersimpan. Jenis baru "' + r.jenis + '" ditambahkan ke daftar.' : tabel + ' tersimpan.', 'ok'); perbaruiMasterBoot(); if (cb) cb(r); else Router.segarkanDiam(); }).catch(function (er) { tampilGalat(f, er); toast(pesanGalat(er), 'galat'); }));
   };
   if ($('#bNonaktif', m.el)) $('#bNonaktif', m.el).onclick = function () { var b = this; konfirmasi('Nonaktifkan?', 'Data tidak dihapus, hanya disembunyikan dari pilihan.', { bahaya: true, tombol: 'Nonaktifkan' }).then(function (y) { if (y) sibuk(b, T('mst.hapus', { tabel: tabel, id: row[PK_MASTER[tabel]] }).then(function () { m.tutup(); toast('Dinonaktifkan.', 'ok'); perbaruiMasterBoot(); Router.segarkanDiam(); })); }); };
   if ($('#bReset', m.el)) $('#bReset', m.el).onclick = function () { sibuk(this, T('pengguna.resetSandi', { id: row.id_pengguna }).then(function (r) { if (r.sandi) modal({ judul: 'Sandi sementara', ukuran: 'sempit', isi: '<p class="mut">Pengguna tidak memiliki No. WA valid. Sampaikan sandi ini secara langsung:</p><div class="subkartu mono tengah" style="font-size:20px">' + esc(r.sandi) + '</div>' }); else toast('Sandi sementara dikirim lewat WhatsApp.', 'ok'); })); };
@@ -146,7 +165,7 @@ Router.daftar('pengaturan', {
           baris('FONNTE_TOKEN', 'Token Fonnte (WhatsApp)', 'Dari dashboard fonnte.com → Device → Token.') +
           baris('APP_URL', 'Alamat aplikasi', 'Mis. https://username.github.io/logistic-transportation — dipakai untuk tautan lacak & QR.', 'https://…') +
           '</form><div class="baris" style="justify-content:flex-end;margin-top:14px"><button class="btn utama" data-aksi="simpanRahasia">' + ik('kunci') + 'Simpan rahasia</button></div></div>' +
-          '<div class="k5 tumpuk lega"><div class="kartu tumpuk"><h3>Database Airtable</h3><p class="mut kecil">Membuat 17 tabel & field secara otomatis (aman diulang). Lalu mengisi akun kas & pengaturan bawaan.</p><button class="btn utama" data-aksi="siapkan">' + ik('database') + 'Siapkan tabel Airtable</button><button class="btn" data-aksi="contoh">' + ik('truk') + 'Isi data contoh (armada, sopir, tarif)</button></div>' +
+          '<div class="k5 tumpuk lega"><div class="kartu tumpuk"><h3>Database Airtable</h3><p class="mut kecil">Membuat 17 tabel & field secara otomatis (aman diulang). Lalu mengisi akun kas & pengaturan bawaan.</p><button class="btn utama" data-aksi="siapkan">' + ik('database') + 'Siapkan tabel Airtable</button><button class="btn" data-aksi="contoh">' + ik('truk') + 'Isi data contoh lengkap</button><p class="mut kecil">Untuk mencoba: 4 pelanggan, 7 armada, 4 sopir, tarif, akun Admin/Keuangan/Sopir, ±13 order di semua status (GPS, uang jalan, biaya, POD), 3 invoice, kas, dan riwayat 5 bulan. Hanya bisa saat data induk masih kosong. Tidak ada WA/email yang terkirim.</p></div>' +
           '<div class="kartu tumpuk"><h3>Uji notifikasi</h3><div class="baris">' + sel('kanal', ['WA', 'Email'], 'WA', { attr: 'id="ujiKanal" style="width:auto"' }) + '<input class="input" id="ujiTujuan" placeholder="08xx atau email" style="flex:1;min-width:160px"><button class="btn" data-aksi="uji">' + ik('kirim') + 'Kirim tes</button></div></div></div></div>';
       } else {
         var s = h[0], an = h[1], pakai = s.pemakaian_api_bulan_ini || 0;
@@ -168,7 +187,18 @@ Router.daftar('pengaturan', {
       });
       ctx.aksi('simpanRahasia', function (b) { var f = $('#fRahasia', ctx.el); sibuk(b, T('set.simpanRahasia', { nilai: bacaForm(f) }).then(function () { toast('Rahasia tersimpan di Script Properties.', 'ok'); Sesi.muatBoot().then(function () { Router.segarkanDiam(); }); }).catch(function (er) { tampilGalat(f, er); toast(pesanGalat(er), 'galat'); })); });
       ctx.aksi('siapkan', function (b) { b.dataset.teksSibuk = 'Membuat tabel… (±30 dtk)'; sibuk(b, T('sys.siapkanAirtable', {}, { batasMs: 300000 }).then(function (r) { toast('Airtable siap: ' + r.tabel_baru.length + ' tabel baru, ' + r.field_baru + ' field baru.', 'ok', 6000); Sesi.muatBoot().then(function () { Shell.gambarUlang(); Router.segarkanDiam(); }); }).catch(function (er) { toast(pesanGalat(er), 'galat', 9000); })); });
-      ctx.aksi('contoh', function (b) { sibuk(b, T('sys.dataContoh', {}).then(function (r) { toast('Data contoh dibuat. ' + r.catatan, 'ok', 8000); perbaruiMasterBoot(); }).catch(function (er) { toast(pesanGalat(er), 'galat'); })); });
+      ctx.aksi('contoh', function (b) {
+        konfirmasi('Isi data contoh lengkap?', 'Membuat pelanggan, armada, sopir, tarif, akun contoh, order, invoice, dan kas untuk mencoba aplikasi. Butuh ±30–90 detik. Semua nama contoh diberi tanda "(Contoh)".', { tombol: 'Isi data contoh' }).then(function (y) {
+          if (!y) return;
+          b.dataset.teksSibuk = 'Mengisi data contoh… (±1 menit)';
+          sibuk(b, T('sys.dataContoh', {}, { batasMs: 330000 }).then(function (r) {
+            perbaruiMasterBoot();
+            modal({ judul: 'Data contoh siap', ukuran: 'sempit', isi: '<p>' + r.pelanggan + ' pelanggan · ' + r.armada + ' armada · ' + r.sopir + ' sopir · ' + r.tarif + ' tarif · ' + r.order + ' order · ' + r.invoice + ' invoice.</p><p class="mut kecil">Akun contoh untuk mencoba tiap peran:</p><div class="tabel-bungkus"><table class="tabel"><thead><tr><th>Peran</th><th>Masuk dengan</th><th>Sandi</th></tr></thead><tbody>' +
+              (r.akun || []).map(function (a) { return '<tr><td>' + esc(a.peran) + '</td><td class="mono">' + esc(a.masuk) + '</td><td class="mono">' + esc(a.sandi) + '</td></tr>'; }).join('') +
+              '</tbody></table></div><div class="catatan-info peringatan" style="margin-top:12px">' + ik('peringatan') + '<div>Sebelum dipakai sungguhan, <b>nonaktifkan akun contoh</b> di Master Data → Pengguna, atau ganti sandinya.</div></div>' });
+          }).catch(function (er) { toast(pesanGalat(er), 'galat'); }));
+        });
+      });
       ctx.aksi('uji', function (b) { sibuk(b, T('notif.uji', { kanal: $('#ujiKanal').value, tujuan: $('#ujiTujuan').value }).then(function () { toast('Pesan tes dikirim. Periksa Pengaturan → Sistem untuk statusnya.', 'ok'); }).catch(function (er) { toast(pesanGalat(er), 'galat'); })); });
       ctx.aksi('kuras', function (b) { sibuk(b, T('notif.kuras', {}).then(function (r) { toast(r.diproses + ' item diproses.', 'ok'); Router.segarkanDiam(); })); });
       ctx.aksi('ulang', function (b) { sibuk(b, T('notif.ulang', { baris: b.dataset.b }).then(function () { Router.segarkanDiam(); })); });

@@ -1,4 +1,4 @@
-/* DIBANGUN OTOMATIS dari backend/*.gs — jangan diedit. 2026-12-17T12:19:10.434Z */
+/* DIBANGUN OTOMATIS dari backend/*.gs — jangan diedit. 2026-12-18T06:01:18.768Z */
 (function (root) {
   root.buatBackend = function (G) {
     var PropertiesService = G.PropertiesService, CacheService = G.CacheService, LockService = G.LockService, Utilities = G.Utilities, ContentService = G.ContentService, Session = G.Session, Logger = G.Logger, UrlFetchApp = G.UrlFetchApp, SpreadsheetApp = G.SpreadsheetApp, DriveApp = G.DriveApp, MailApp = G.MailApp, ScriptApp = G.ScriptApp, HtmlService = G.HtmlService;
@@ -6,10 +6,10 @@
 /* ============================================================
  * Config.gs — Struktur tabel Airtable, alur status, peran,
  *             kejadian notifikasi, dan pengaturan bawaan.
- * ArmadaKas TMS · tidak ada rahasia di berkas ini.
+ * PT. Mega Corindo Asia - Logistic and Transportation TMS · tidak ada rahasia di berkas ini.
  * ============================================================ */
-var APP_VERSION = '1.0.0';
-var APP_NAME = 'ArmadaKas';
+var APP_VERSION = '1.0.2';
+var APP_NAME = 'PT. Mega Corindo Asia - Logistic and Transportation';
 
 /* Peran pengguna */
 var PERAN = { OWNER: 'Owner', ADMIN: 'Admin', KEU: 'Keuangan', SOPIR: 'Sopir' };
@@ -23,6 +23,30 @@ var ST_SOPIR = ['Menuju Lokasi Muat', 'Proses Muat', 'Dalam Perjalanan', 'Tiba/B
 var DOK_WAJIB = ['Surat Jalan', 'Foto Bongkar', 'TTD Penerima'];
 
 var JENIS_ARMADA = ['Truk Engkel', 'CDD', 'Fuso', 'Tronton', 'Wingbox', 'Box', 'Pikap'];
+/* Daftar jenis armada aktif = bawaan + yang ditambahkan dari form Armada (Pengaturan: jenis_armada_tambahan, dipisah "|") */
+function jenisArmada_() {
+  var out = JENIS_ARMADA.slice(), kecil = out.map(function (x) { return x.toLowerCase(); });
+  String(set_('jenis_armada_tambahan', '') || '').split('|').forEach(function (j) {
+    j = j.trim(); if (j && kecil.indexOf(j.toLowerCase()) < 0) { out.push(j); kecil.push(j.toLowerCase()); }
+  });
+  return out;
+}
+/* Nama jenis dirapikan & dicocokkan tanpa beda huruf besar/kecil. Kembalikan nama baku atau '' bila belum ada. */
+function jenisBaku_(j) {
+  j = String(j || '').replace(/\s+/g, ' ').trim(); if (!j) return '';
+  var cocok = jenisArmada_().filter(function (x) { return x.toLowerCase() === j.toLowerCase(); })[0];
+  return cocok || '';
+}
+function tambahJenisArmada_(j) {
+  j = String(j || '').replace(/\s+/g, ' ').trim();
+  if (jenisBaku_(j)) return jenisBaku_(j);
+  var tambahan = String(set_('jenis_armada_tambahan', '') || '').split('|').map(function (x) { return x.trim(); }).filter(String);
+  tambahan.push(j);
+  var nilai = tambahan.join('|'), ada = DB.cari('Pengaturan', function (r) { return r.kunci === 'jenis_armada_tambahan'; })[0];
+  if (ada) DB.update('Pengaturan', ada, { nilai: nilai }); else DB.insert('Pengaturan', [{ kunci: 'jenis_armada_tambahan', nilai: nilai }]);
+  if (typeof _SET !== 'undefined' && _SET) _SET.jenis_armada_tambahan = nilai;
+  return j;
+}
 var KATEGORI_BIAYA = ['BBM', 'Tol', 'Parkir', 'Bongkar-Muat', 'Makan', 'Retribusi', 'Perbaikan', 'Lainnya'];
 var JENIS_DOK = ['Surat Jalan', 'DO', 'Foto Muat', 'Foto Bongkar', 'TTD Penerima', 'Lainnya', 'SJ Sistem', 'POD PDF'];
 
@@ -45,18 +69,18 @@ function skema_() {
       id_pelanggan: 't', nama_perusahaan: 't', nama_kontak: 't', no_wa: 't', email: 'email', alamat: 'lt',
       termin_hari: 'n', batas_kredit: 'rp', opsi_notif: { m: ['WA', 'Email'] }, status: ['Aktif', 'Nonaktif'] } },
     Armada: { pk: 'id_armada', hot: true, f: {
-      id_armada: 't', nopol: 't', jenis: JENIS_ARMADA, kapasitas_ton: 'n', foto_url: 'url', area_operasi: 't',
+      id_armada: 't', nopol: 't', jenis: 't', kapasitas_ton: 'n', foto_url: 'url', area_operasi: 't',
       exp_STNK: 'd', exp_KIR: 'd', exp_pajak: 'd', status: ['Tersedia', 'Bertugas', 'Servis', 'Nonaktif'], id_sopir_default: 't' } },
     Sopir: { pk: 'id_sopir', hot: true, f: {
       id_sopir: 't', nama: 't', id_pengguna: 't', no_SIM: 't', jenis_SIM: ['A', 'B1', 'B1 Umum', 'B2', 'B2 Umum'], exp_SIM: 'd',
       no_wa: 't', id_armada_default: 't', status: ['Aktif', 'Cuti', 'Nonaktif'] } },
     Tarif: { pk: 'id_tarif', hot: true, f: {
-      id_tarif: 't', kota_asal: 't', kota_tujuan: 't', jenis_armada: JENIS_ARMADA, jenis_muatan: 't',
+      id_tarif: 't', kota_asal: 't', kota_tujuan: 't', jenis_armada: 't', jenis_muatan: 't',
       tarif_standar: 'rp', uang_jalan_standar: 'rp', estimasi_jam: 'n', jarak_km: 'n', aktif: 'cb' } },
     Order: { pk: 'no_order', hot: "OR(" + d90.replace('%s', 'tgl_order') + ", AND({status}!='Lunas', {status}!='Dibatalkan'))", besar: ['rute_ringkas'], f: {
       no_order: 't', tgl_order: 'd', id_pelanggan: 't', kota_asal: 't', kota_tujuan: 't',
       alamat_muat: 'lt', lat_muat: 'n', lng_muat: 'n', alamat_bongkar: 'lt', lat_bongkar: 'n', lng_bongkar: 'n',
-      radius_geofence_m: 'n', jenis_muatan: 't', jenis_armada: JENIS_ARMADA, berat_ton: 'n', koli: 'n', nilai_barang: 'rp',
+      radius_geofence_m: 'n', jenis_muatan: 't', jenis_armada: 't', berat_ton: 'n', koli: 'n', nilai_barang: 'rp',
       id_tarif: 't', tarif_standar: 'rp', tarif_sepakat: 'rp', id_armada: 't', id_sopir: 't', jadwal_muat: 'dt', eta: 'dt',
       status: STATUS.concat([ST_BATAL]), token_lacak: 't', jejak: 'lt', dok_ada: 't', rute_ringkas: 'lt', jarak_tempuh_km: 'n',
       waktu_tiba: 'dt', waktu_selesai: 'dt', total_uang_jalan: 'rp', total_biaya_trip: 'rp', laba_kotor: 'rp', margin_pct: 'n',
@@ -108,8 +132,8 @@ var PREFIKS = { Pengguna: 'USR', Pelanggan: 'PLG', Armada: 'ARM', Sopir: 'SPR', 
  * ------------------------------------------------------------ */
 function pengaturanBawaan_() {
   return {
-    nama_perusahaan: 'ArmadaKas Logistik', alamat: 'Jl. Contoh No. 1, Makassar', telepon: '0411-000000', email_perusahaan: '',
-    logo_url: '', rekening_bank: 'BCA 000-000-0000 a.n. PT ArmadaKas', zona_waktu: 'WITA', app_url: '',
+    nama_perusahaan: 'PT. Mega Corindo Asia', alamat: 'Jl. Contoh No. 1, Makassar', telepon: '0411-000000', email_perusahaan: '',
+    logo_url: '', rekening_bank: 'BCA 000-000-0000 a.n. PT. Mega Corindo Asia', zona_waktu: 'WITA', app_url: '',
     batas_diskon_pct: '10', interval_gps_menit: '30', batas_tidak_lapor_menit: '45', geofence_auto: 'on', radius_geofence_m: '300',
     hero_foto_url: '', wilayah: 'Sulawesi Selatan', ppn_default_pct: '0', notif_wa_aktif: 'on', notif_email_aktif: 'on',
     notif_matriks: '', jeda_wa_detik: '2'
@@ -145,7 +169,7 @@ function notifEvents_() {
     ORDER_KONFIRMASI: { label: 'Order terkonfirmasi', ke: ['pelanggan'], wa: true, email: true, subjek: 'Order {no_order} terkonfirmasi',
       pesan: 'Yth. {nama},\nOrder *{no_order}* ({rute}) telah kami konfirmasi. Jadwal muat: {jadwal}.\nLacak kiriman: {link_lacak}\n— {perusahaan}' },
     TUGAS_BARU: { label: 'Tugas baru untuk sopir', ke: ['sopir'], wa: true, email: false, subjek: 'Tugas baru',
-      pesan: 'Halo {nama}, ada tugas baru *{no_order}*: {rute}.\nMuat: {jadwal} di {alamat_muat}.\nArmada: {nopol}. Buka aplikasi ArmadaKas untuk detail.' },
+      pesan: 'Halo {nama}, ada tugas baru *{no_order}*: {rute}.\nMuat: {jadwal} di {alamat_muat}.\nArmada: {nopol}. Buka aplikasi PT. Mega Corindo Asia untuk detail.' },
     BERANGKAT: { label: 'Armada berangkat / mulai perjalanan', ke: ['pelanggan'], wa: true, email: false, subjek: 'Status {no_order}',
       pesan: 'Yth. {nama},\nKiriman *{no_order}*: {status}. Armada {nopol} (sopir {sopir}).\nLacak: {link_lacak}\n— {perusahaan}' },
     TIBA_BONGKAR: { label: 'Tiba di lokasi bongkar', ke: ['pelanggan', 'admin'], wa: true, email: false, subjek: 'Tiba di lokasi bongkar',
@@ -167,7 +191,7 @@ function notifEvents_() {
     DOKUMEN_EXP: { label: 'Dokumen kendaraan/SIM akan kedaluwarsa', ke: ['admin', 'owner'], wa: true, email: true, subjek: 'Dokumen akan kedaluwarsa',
       pesan: '📄 Dokumen akan kedaluwarsa:\n{daftar}' },
     PERSETUJUAN: { label: 'Persetujuan khusus diperlukan', ke: ['owner'], wa: true, email: false, subjek: 'Persetujuan diperlukan',
-      pesan: '🔔 Persetujuan {jenis} untuk {referensi} ({nilai}) diminta oleh {pemohon}.\n{keterangan}\nBuka ArmadaKas → Persetujuan.' },
+      pesan: '🔔 Persetujuan {jenis} untuk {referensi} ({nilai}) diminta oleh {pemohon}.\n{keterangan}\nBuka aplikasi PT. Mega Corindo Asia → Persetujuan.' },
     REKAP_HARIAN: { label: 'Rekap harian pukul 20.00', ke: ['owner'], wa: true, email: false, subjek: 'Rekap harian',
       pesan: '📊 Rekap {tanggal}\nOrder baru: {order_baru} · Selesai: {order_selesai}\nPendapatan: {pendapatan}\nBiaya trip: {biaya}\nKas masuk: {kas_masuk}\nPiutang: {piutang}' },
     LAPORAN_BULANAN: { label: 'Laporan bulanan tanggal 1', ke: ['owner', 'keuangan'], wa: false, email: true, subjek: 'Laporan bulanan {periode}',
@@ -175,7 +199,7 @@ function notifEvents_() {
     PENAWARAN_MASUK: { label: 'Permintaan penawaran dari web', ke: ['admin'], wa: true, email: false, subjek: 'Permintaan penawaran',
       pesan: '📥 Permintaan penawaran *{no_order}* dari {pemohon} ({wa}): {rute}, {jenis_armada}, {tanggal}.' },
     RESET_SANDI: { label: 'Sandi sementara', ke: ['pengguna'], wa: true, email: false, subjek: 'Sandi sementara',
-      pesan: 'Halo {nama}, sandi sementara ArmadaKas Anda: *{sandi}*\nSegera ganti setelah masuk.' }
+      pesan: 'Halo {nama}, sandi sementara aplikasi PT. Mega Corindo Asia Anda: *{sandi}*\nSegera ganti setelah masuk.' }
   };
 }
 
@@ -581,6 +605,7 @@ var AT = {
   jalur_: function (t) { return prop_('AIRTABLE_BASE_ID') + '/' + encodeURIComponent(t); },
   /* list dengan pagination; o: {filterByFormula, fields[], sort:[{field,direction}], maxRecords} */
   list: function (t, o) {
+    if (_ATBUF) kurasPenyanggaAT_(t);
     o = o || {}; var out = [], offset = null, q = [];
     if (o.filterByFormula) q.push('filterByFormula=' + encodeURIComponent(o.filterByFormula));
     (o.fields || []).forEach(function (f) { q.push('fields%5B%5D=' + encodeURIComponent(f)); });
@@ -595,8 +620,9 @@ var AT = {
     } while (offset);
     return out;
   },
-  getById: function (t, id) { return dariRecord_(AT.fetch('get', AT.jalur_(t) + '/' + id)); },
+  getById: function (t, id) { if (_ATBUF) { kurasPenyanggaAT_(t); id = _ATBUF.peta[id] || id; } return dariRecord_(AT.fetch('get', AT.jalur_(t) + '/' + id)); },
   create: function (t, rows) {
+    if (_ATBUF) return rows.map(function (r) { return sanggaBuat_(t, r); });
     var out = [];
     potong_(rows, 10).forEach(function (grup) {
       var j = AT.fetch('post', AT.jalur_(t), { records: grup.map(function (r) { return { fields: keField_(t, r) }; }), typecast: true });
@@ -605,6 +631,7 @@ var AT = {
     return out;
   },
   update: function (t, rows) { // rows: [{_id, ...patch}]
+    if (_ATBUF) return rows.map(function (r) { return sanggaUbah_(t, r); });
     var out = [];
     potong_(rows, 10).forEach(function (grup) {
       var j = AT.fetch('patch', AT.jalur_(t), { records: grup.map(function (r) { return { id: r._id, fields: keField_(t, r) }; }), typecast: true });
@@ -613,6 +640,7 @@ var AT = {
     return out;
   },
   upsert: function (t, rows, merge) {
+    if (_ATBUF) return rows.map(function (r) { return sanggaUpsert_(t, r, merge); });
     var out = [];
     potong_(rows, 10).forEach(function (grup) {
       var j = AT.fetch('patch', AT.jalur_(t), { performUpsert: { fieldsToMergeOn: merge }, records: grup.map(function (r) { return { fields: keField_(t, r) }; }), typecast: true });
@@ -621,10 +649,55 @@ var AT = {
     return out;
   },
   del: function (t, ids) {
+    if (_ATBUF) { kurasPenyanggaAT_(t); ids = ids.map(function (id) { return _ATBUF.peta[id] || id; }); }
     potong_(ids, 10).forEach(function (grup) { AT.fetch('delete', AT.jalur_(t) + '?' + grup.map(function (id) { return 'records%5B%5D=' + id; }).join('&')); });
   },
   meta: function (method, path, body) { return AT.fetch(method, 'meta/bases/' + prop_('AIRTABLE_BASE_ID') + '/' + path, body); }
 };
+/* ---------- Penyangga tulis (dipakai Data contoh): semua tulis ditampung di memori lalu
+ * dikirim per 10 record di akhir. Baca tabel yang punya tulisan tertunda → tabel itu dikirim dulu.
+ * Bila proses gagal, penyangga dibuang sehingga tidak ada yang tertulis setengah jadi. */
+var _ATBUF = null;
+function mulaiPenyanggaAT_() { _ATBUF = { c: {}, u: {}, up: {}, peta: {}, tmp: {}, n: 0 }; }
+function buangPenyanggaAT_() { _ATBUF = null; }
+function selesaiPenyanggaAT_() {
+  if (!_ATBUF) return;
+  var t = {}; ['c', 'u', 'up'].forEach(function (k) { Object.keys(_ATBUF[k]).forEach(function (x) { t[x] = 1; }); });
+  Object.keys(t).forEach(kurasPenyanggaAT_);
+  _ATBUF = null;
+}
+function rekamMirip_(t, r) { var f = keField_(t, r), o = {}; Object.keys(f).forEach(function (k) { var v = f[k]; if (v === null || v === '' || v === false || (Array.isArray(v) && !v.length)) return; o[k] = v; }); return o; }
+function sanggaBuat_(t, r) {
+  var o = rekamMirip_(t, r); o._id = 'tmp' + (++_ATBUF.n) + 'Z';
+  (_ATBUF.c[t] = _ATBUF.c[t] || []).push(o); _ATBUF.tmp[o._id] = o; return o;
+}
+function sanggaUbah_(t, r) {
+  var id = _ATBUF.peta[r._id] || r._id, patch = keField_(t, r);
+  var c = _ATBUF.tmp[id];
+  if (c) { Object.keys(patch).forEach(function (k) { if (patch[k] === null || patch[k] === '') delete c[k]; else c[k] = patch[k]; }); return c; }
+  var u = (_ATBUF.u[t] = _ATBUF.u[t] || {}), lama = u[id] = u[id] || {};
+  Object.keys(patch).forEach(function (k) { lama[k] = patch[k]; });
+  var o = salin_(lama); o._id = id; return o;
+}
+function sanggaUpsert_(t, r, merge) {
+  var f = keField_(t, r), kunci = merge.map(function (k) { return String(f[k]); }).join('|'), up = (_ATBUF.up[t] = _ATBUF.up[t] || { merge: merge, baris: {} });
+  var lama = up.baris[kunci] = up.baris[kunci] || {}; Object.keys(f).forEach(function (k) { lama[k] = f[k]; });
+  return salin_(lama);
+}
+function kurasPenyanggaAT_(t) {
+  var b = _ATBUF; if (!b) return; _ATBUF = null;
+  try {
+    var c = b.c[t] || []; delete b.c[t];
+    if (c.length) {
+      var asli = c.map(function (o) { var x = salin_(o); delete x._id; return x; }), hasil = AT.create(t, asli);
+      c.forEach(function (o, i) { var tmp = o._id; if (hasil[i]) { b.peta[tmp] = hasil[i]._id; o._id = hasil[i]._id; } delete b.tmp[tmp]; });
+    }
+    var u = b.u[t]; delete b.u[t];
+    if (u) AT.update(t, Object.keys(u).map(function (id) { var x = salin_(u[id]); x._id = id; return x; }));
+    var up = b.up[t]; delete b.up[t];
+    if (up) AT.upsert(t, Object.keys(up.baris).map(function (k) { return up.baris[k]; }), up.merge);
+  } finally { _ATBUF = b; }
+}
 function potong_(arr, n) { var o = []; for (var i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
 function dariRecord_(r) { var o = { _id: r.id }; var f = r.fields || {}; Object.keys(f).forEach(function (k) { o[k] = f[k]; }); return o; }
 /* string literal aman untuk filterByFormula */
@@ -770,7 +843,7 @@ function ssGps_(tahun) {
   tahun = tahun || fmt_(new Date(), 'yyyy');
   var k = 'GPS_SHEET_' + tahun, id = prop_(k);
   if (!id) {
-    var ss = SpreadsheetApp.create('ArmadaKas-GPS-' + tahun);
+    var ss = SpreadsheetApp.create('PT. Mega Corindo Asia - Logistic and Transportation - GPS ' + tahun);
     try { var root = prop_('DRIVE_ROOT_ID'); if (root) DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(root)); } catch (e) { }
     id = ss.getId(); setProp_(k, id); flushProp_();
     var sh = ss.getSheets()[0]; sh.setName('GeofenceEvent'); siapkanHeader_(sh, HEADER_LEMBAR.GeofenceEvent);
@@ -940,7 +1013,7 @@ function authBoot_(ctx) {
     akun: DB.all('Akun').filter(function (r) { return r.aktif !== false; }).map(function (r) { return pilih_(r, ['kode_akun', 'nama_akun', 'tipe', 'saldo_terkini']); })
   };
   out.badge = hitungBadge_(peran);
-  out.enum = { status: STATUS.concat([ST_BATAL]), jenis_armada: JENIS_ARMADA, kategori: KATEGORI_BIAYA, dok: JENIS_DOK };
+  out.enum = { status: STATUS.concat([ST_BATAL]), jenis_armada: jenisArmada_(), kategori: KATEGORI_BIAYA, dok: JENIS_DOK };
   return out;
 }
 function armadaRingkas_(r) { return pilih_(r, ['id_armada', 'nopol', 'jenis', 'kapasitas_ton', 'foto_url', 'status', 'id_sopir_default', 'area_operasi', 'exp_STNK', 'exp_KIR', 'exp_pajak']); }
@@ -1088,6 +1161,8 @@ function mstSimpan_(ctx) {
   }
   var data = {}; Object.keys(s.f).forEach(function (k) { if (d[k] !== undefined && k !== 'hash_sandi' && k !== 'salt' && k !== 'saldo_terkini') data[k] = typeof d[k] === 'string' ? d[k].trim() : d[k]; });
   validasiMaster_(t, data, lama);
+  var jenisBaru = '';
+  if (data._jenis_baru) { jenisBaru = data.jenis = tambahJenisArmada_(data._jenis_baru); delete data._jenis_baru; }
   var hasil;
   if (lama) {
     var patch = {}; Object.keys(data).forEach(function (k) { if (k !== pk && String(lama[k] === undefined ? '' : lama[k]) !== String(data[k])) patch[k] = data[k]; });
@@ -1119,6 +1194,7 @@ function mstSimpan_(ctx) {
     if (!ada && !d.sandi) antreLangsung_('RESET_SANDI', { nama: hasil.nama, no_wa: hasil.no_wa }, { nama: hasil.nama, sandi: sandiS }, pg.id_pengguna);
   }
   var out = salin_(hasil); delete out._id; delete out.hash_sandi; delete out.salt;
+  if (jenisBaru) out._jenis_armada = jenisArmada_();
   return out;
 }
 
@@ -1134,7 +1210,14 @@ function validasiMaster_(t, d, lama) {
       else if (DB.cari('Armada', function (r) { return r.nopol === d.nopol && (!lama || r.id_armada !== lama.id_armada); }).length) e.nopol = 'Nopol sudah terdaftar';
     }
     if (!lama && !d.jenis) e.jenis = 'Wajib';
+    if (d.jenis) {
+      var jb = jenisBaku_(d.jenis);
+      if (jb) d.jenis = jb;
+      else if (!/^[A-Za-z0-9][A-Za-z0-9 .,()\/+-]{1,29}$/.test(String(d.jenis).replace(/\s+/g, ' ').trim())) e.jenis = 'Jenis baru 2–30 karakter (huruf, angka, spasi, . , ( ) / + -)';
+      else d._jenis_baru = String(d.jenis).replace(/\s+/g, ' ').trim();
+    }
   }
+  if (t === 'Tarif' && d.jenis_armada) { var jt = jenisBaku_(d.jenis_armada); if (jt) d.jenis_armada = jt; else e.jenis_armada = 'Pilih jenis armada yang terdaftar'; }
   if (t === 'Sopir' && !lama && !d.nama) e.nama = 'Wajib';
   if (t === 'Pelanggan' && !lama && !d.nama_perusahaan) e.nama_perusahaan = 'Wajib';
   if (t === 'Pelanggan' && d.termin_hari !== undefined && (angka_(d.termin_hari) < 0 || angka_(d.termin_hari) > 180)) e.termin_hari = '0–180 hari';
@@ -1307,7 +1390,7 @@ function orderSimpan_(ctx) {
   if (o.id_pelanggan && !DB.get('Pelanggan', o.id_pelanggan)) e.id_pelanggan = 'Pelanggan tidak dikenal';
   ['muat', 'bongkar'].forEach(function (x) { var la = o['lat_' + x], ln = o['lng_' + x]; if (la !== undefined && la !== '' && la !== null && !koordinatValid_(la, ln)) e['lat_' + x] = 'Koordinat di luar wilayah Indonesia'; });
   var tglO = o.tgl_order || (lama && lama.tgl_order) || tgl_();
-  if (o.jadwal_muat && String(o.jadwal_muat).slice(0, 10) < String(tglO).slice(0, 10)) e.jadwal_muat = 'Jadwal muat ≥ tanggal order';
+  if (o.jadwal_muat && tgl_(o.jadwal_muat) < String(tglO).slice(0, 10)) e.jadwal_muat = 'Jadwal muat ≥ tanggal order';
   if (o.berat_ton !== undefined && o.berat_ton !== '' && angka_(o.berat_ton) < 0) e.berat_ton = 'Tidak boleh negatif';
   if (Object.keys(e).length) throw galat_('VALIDATION', 'Periksa kembali isian order.', e);
   var basis = Object.assign({}, lama || {}, o);
@@ -1712,13 +1795,16 @@ function folderJalur_(akarProp, jalur) {
   return f;
 }
 function simpanBerkas_(akarProp, jalur, nama, dataUrl, publik) {
+  if (_MODE_CONTOH && _BERKAS_CONTOH) return _BERKAS_CONTOH;   // data contoh: satu berkas foto dipakai bersama
   var m = String(dataUrl).match(/^data:([\w\/+.-]+);base64,(.+)$/), mime = m ? m[1] : 'image/jpeg', b64 = m ? m[2] : String(dataUrl);
   if (['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].indexOf(mime) < 0) throw galat_('VALIDATION', 'Format berkas harus JPG, PNG, atau PDF.');
   if (b64.length > 7 * 1024 * 1024) throw galat_('VALIDATION', 'Berkas terlalu besar (maks. ±5 MB).');
   var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[mime];
   var file = folderJalur_(akarProp, jalur).createFile(Utilities.newBlob(Utilities.base64Decode(b64), mime, nama + ext));
   if (publik) { try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { console.warn('share: ' + e.message); } }
-  return { id: file.getId(), url: 'https://drive.google.com/file/d/' + file.getId() + '/view' };
+  var hasilB = { id: file.getId(), url: 'https://drive.google.com/file/d/' + file.getId() + '/view' };
+  if (_MODE_CONTOH) _BERKAS_CONTOH = hasilB;
+  return hasilB;
 }
 function urlGambar_(idFile, lebar) { return idFile ? 'https://drive.google.com/thumbnail?id=' + idFile + '&sz=w' + (lebar || 1000) : ''; }
 
@@ -2100,7 +2186,7 @@ function htmlSuratJalan_(o) {
   var kode = kodeVerifikasi_('SJ-' + o.no_order);
   return '<html><head><meta charset="utf-8">' + cssDok_() + '</head><body>' + kopDok_('SURAT JALAN', o.no_order, tglId_(o.tgl_order)) + infoOrder_(o) +
     '<table class="grid" style="margin-top:24px"><tr><td>Pengirim,<div class="ttd"></div>(__________________)</td><td>Sopir,<div class="ttd"></div>(__________________)</td><td>Penerima,<div class="ttd"></div>(__________________)</td></tr></table>' +
-    '<p class="cap">Surat jalan ini wajib ditandatangani penerima dan difoto melalui aplikasi ArmadaKas saat serah terima.</p>' + qrDok_('SJ-' + o.no_order, kode) + '</body></html>';
+    '<p class="cap">Surat jalan ini wajib ditandatangani penerima dan difoto melalui aplikasi PT. Mega Corindo Asia saat serah terima.</p>' + qrDok_('SJ-' + o.no_order, kode) + '</body></html>';
 }
 function htmlPod_(o, dok) {
   var kode = kodeVerifikasi_('POD-' + o.no_order), ttd = dok.filter(function (d) { return d.jenis === 'TTD Penerima'; }).slice(-1)[0];
@@ -2381,6 +2467,7 @@ function orangPeran_(peran) {
 
 /* Tambahkan notifikasi ke antrean (ditulis ke Sheets di akhir eksekusi) */
 function antreKe_(event, ke, vars, ref, opsi) {
+  if (_MODE_CONTOH) return 0;            // data contoh: jangan kirim WA/email
   try {
     opsi = opsi || {};
     var ev = notifEvents_()[event]; if (!ev) return 0;
@@ -2404,7 +2491,7 @@ function antreKe_(event, ke, vars, ref, opsi) {
   } catch (e) { console.error('antreKe_ ' + event + ': ' + e.message); return 0; }
 }
 function antreLangsung_(event, orang, vars, ref) { return antreKe_(event, [orang], vars, ref); }
-function antreJob_(jenis, ref) { _ANTRE.push(barisAntre_({ kanal: 'JOB', event: jenis, ref: ref })); _NQ++; }
+function antreJob_(jenis, ref) { if (_MODE_CONTOH) return; _ANTRE.push(barisAntre_({ kanal: 'JOB', event: jenis, ref: ref })); _NQ++; }
 
 /* ---------- pemroses antrean (pemicu menit & notif.kuras) */
 function prosesAntrean_(maks, batasMs) {
@@ -2489,7 +2576,7 @@ function notifUlang_(ctx) {
 function notifUji_(ctx) {
   var p = ctx.p;
   if (p.kanal === 'WA') { if (!waValid_(p.tujuan)) throw galat_('VALIDATION', 'Nomor WA tidak valid.'); _ANTRE.push(barisAntre_({ kanal: 'WA', tujuan: wa62_(p.tujuan), nama: 'Uji', pesan: 'Tes notifikasi WhatsApp dari ' + set_('nama_perusahaan') + ' ✅', event: 'UJI' })); }
-  else { if (!emailValid_(p.tujuan)) throw galat_('VALIDATION', 'Email tidak valid.'); _ANTRE.push(barisAntre_({ kanal: 'EMAIL', tujuan: p.tujuan, nama: 'Uji', subjek: 'Tes notifikasi ArmadaKas', pesan: 'Tes notifikasi email dari ' + set_('nama_perusahaan') + ' ✅', event: 'UJI' })); }
+  else { if (!emailValid_(p.tujuan)) throw galat_('VALIDATION', 'Email tidak valid.'); _ANTRE.push(barisAntre_({ kanal: 'EMAIL', tujuan: p.tujuan, nama: 'Uji', subjek: 'Tes notifikasi PT. Mega Corindo Asia', pesan: 'Tes notifikasi email dari ' + set_('nama_perusahaan') + ' ✅', event: 'UJI' })); }
   lembarTambah_('AntreanNotif', _ANTRE); _ANTRE = []; setProp_('ANTRIAN_ADA', '1'); flushProp_();
   return prosesAntrean_(5, 20000);
 }
@@ -2563,6 +2650,7 @@ function aksiPublik_() {
 
 function pubInfo_() {
   var out = { set: pengaturan_(SETTING_PUBLIK), versi: APP_VERSION, db: AT.siap(), armada_jenis: [], aktif: 0, contoh: null };
+  out.jenis_armada = jenisArmada_();
   if (!AT.siap()) return out;
   var jenis = {};
   DB.all('Armada').filter(function (a) { return a.status !== 'Nonaktif'; }).forEach(function (a) {
@@ -2646,7 +2734,7 @@ function pubPenawaran_(ctx) {
   if (!pel) pel = DB.insert('Pelanggan', [{ id_pelanggan: idBaru_('Pelanggan'), nama_perusahaan: bersih_(p.perusahaan || p.nama, 100), nama_kontak: bersih_(p.nama, 80), no_wa: wa, email: bersih_(p.email, 100), termin_hari: 14, opsi_notif: ['WA'], status: 'Aktif' }])[0];
   var jadwal = p.tanggal && /^\d{4}-\d{2}-\d{2}/.test(p.tanggal) ? new Date(String(p.tanggal).slice(0, 10) + 'T08:00:00').toISOString() : new Date(Date.now() + 2 * 86400e3).toISOString();
   var t = cariTarif_(p.asal, p.tujuan, p.jenis_armada);
-  var o = { no_order: nomorBaru_('ORD'), tgl_order: tgl_(), id_pelanggan: pel.id_pelanggan, kota_asal: bersih_(p.asal, 60), kota_tujuan: bersih_(p.tujuan, 60), jenis_armada: JENIS_ARMADA.indexOf(p.jenis_armada) >= 0 ? p.jenis_armada : '',
+  var o = { no_order: nomorBaru_('ORD'), tgl_order: tgl_(), id_pelanggan: pel.id_pelanggan, kota_asal: bersih_(p.asal, 60), kota_tujuan: bersih_(p.tujuan, 60), jenis_armada: jenisBaku_(p.jenis_armada),
     jenis_muatan: bersih_(p.muatan, 60), berat_ton: angka_(p.berat), jadwal_muat: jadwal, status: 'Draft', sumber: 'Web', catatan: 'Permintaan web: ' + bersih_(p.catatan, 500), dokumen_lengkap: 'Tidak',
     id_tarif: t ? t.id_tarif : '', tarif_standar: t ? t.tarif_standar : null, tarif_sepakat: t ? t.tarif_standar : null, radius_geofence_m: Number(set_('radius_geofence_m', '300')),
     jejak: JSON.stringify([{ s: 'Draft', t: sekarang_(), src: 'Web', oleh: bersih_(p.nama, 60) }]), dibuat_oleh: 'web' };
@@ -2682,7 +2770,7 @@ function setupAppEnvironment() {
   /* folder Drive */
   var root = null;
   try { if (prop_('DRIVE_ROOT_ID')) root = DriveApp.getFolderById(prop_('DRIVE_ROOT_ID')); } catch (e) { root = null; }
-  if (!root) { root = DriveApp.createFolder('ArmadaKas'); setProp_('DRIVE_ROOT_ID', root.getId()); Logger.log('📁 Folder Drive dibuat: ' + root.getUrl()); }
+  if (!root) { root = DriveApp.createFolder('PT. Mega Corindo Asia - Logistic and Transportation'); setProp_('DRIVE_ROOT_ID', root.getId()); Logger.log('📁 Folder Drive dibuat: ' + root.getUrl()); }
   var sub = { FOLDER_DOKUMEN: 'Dokumen', FOLDER_STRUK: 'Struk', FOLDER_INVOICE: 'Invoice', FOLDER_KWITANSI: 'Kwitansi', FOLDER_BUKTI: 'Bukti Bayar', FOLDER_ARSIP: 'Arsip' };
   Object.keys(sub).forEach(function (k) {
     var ok = false; try { if (prop_(k)) { DriveApp.getFolderById(prop_(k)); ok = true; } } catch (e) { }
@@ -2692,7 +2780,7 @@ function setupAppEnvironment() {
   /* spreadsheet data (antrean, audit, arsip, penawaran) */
   var ss = null; try { if (prop_('DATA_SHEET_ID')) ss = SpreadsheetApp.openById(prop_('DATA_SHEET_ID')); } catch (e) { ss = null; }
   if (!ss) {
-    ss = SpreadsheetApp.create('ArmadaKas-Data'); DriveApp.getFileById(ss.getId()).moveTo(root);
+    ss = SpreadsheetApp.create('PT. Mega Corindo Asia - Logistic and Transportation - Data'); DriveApp.getFileById(ss.getId()).moveTo(root);
     setProp_('DATA_SHEET_ID', ss.getId()); flushProp_();
     ss.getSheets()[0].setName('Info').getRange(1, 1, 3, 2).setValues([['Aplikasi', APP_NAME], ['Versi', APP_VERSION], ['Catatan', 'Jangan ubah nama tab. Data bisnis utama ada di Airtable.']]);
     Logger.log('🗃️ Spreadsheet data dibuat: ' + ss.getUrl());
@@ -2828,21 +2916,170 @@ function auditList_(ctx) {
     .filter(function (r) { return !q || (r.nama + ' ' + r.aksi + ' ' + r.tabel + ' ' + r.id_record).toLowerCase().indexOf(q) >= 0; });
 }
 
-/* Data contoh untuk mencoba aplikasi (master saja, bisa dihapus/dinonaktifkan) */
+
+/* ===== Contoh.gs ===== */
+/* ============================================================
+ * Contoh.gs — Data contoh lengkap untuk mencoba aplikasi:
+ *   data induk, pengguna tiap peran, order di semua status, GPS,
+ *   uang jalan, biaya trip, invoice & pembayaran, kas, riwayat 5 bulan.
+ * Selama pengisian: WA/email TIDAK dikirim, PDF tidak dibuat,
+ * dan semua foto memakai satu berkas Drive "foto-contoh".
+ * Hanya bisa dijalankan saat master masih kosong (Owner).
+ * ============================================================ */
+var _MODE_CONTOH = false, _BERKAS_CONTOH = null;
+var FOTO_CONTOH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAADICAMAAACu2siZAAADAFBMVEULEiD5cxYeKTuUo7j///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXawexAAACnklEQVR42u3d0XKbMBBAUarq/7+502nSAJJACSsM+Nyn2Jid9YmTmLx4miRJkiRJkiRJkiRJ+kH5s9nN1ZHKsfX5i1uzrz+/2Bk2v/fWgPUblWN1/vJWC7DUvDPggmP+zOdHy2MLo8pD5lo7wx4EWD7T5rHi+a4esg1YH3pvwIpb5ZlVT6g95N9P7jbTivjmvwOHAOZOwOqvWIDTWwAO/BH+ehk++Ud4JOD0ToDxf4WXb7Qf/1c4/n3g8pLj+e8Dy6uN9VXaN69EyiuS5gXkMwCL692S91vXwk3AB10LS5IkSZIkSZIkSZIkSZIkvWW/rhRAgAABAgQIECBAgAABAgQIECBAgAABAgQIEOAbAP7+YQABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgABvAvjx+XhhPrvzNow+zr0R4PxTaXOc3ua8Hb2m4RUBc44V7JrX41cTvB5gLovka83r4asRXg4w51jB3nmdfoXg1QBzjhXsntfrtxYE+CzArzXT3w4L9s/b8lude2HA5cqLtY/57c9r+5XnXh8wpWLrQ4Ad85qAlXMvD5hSufURwJ55LcDauZcFzBtL55gXYHNexwuw+hKcpmt9rnqx8/+tT54XvQtAgACfCZgC21z65HnRu7QaAZj37xw/L3qXUwDTxtKnz4ve5UzAHPVNPzIvepdTAfPGPWfNi97lFMDU/A/IC+ZF73IKYGr8D+4l86J3AXgHwBS985F5J/jFA6bonY/MG+83ALBY+6XzBvONAUzROx+ZN9hvDOCA9/zR1zOXB3ybAAIECBCgAAIECFAAAQIEKIAAAQIUQIAAAQogQIAABRAgQIACCBAgQAEECBCgAAIECFAAAQIECFBH+gOVPfNhBiV6AwAAAABJRU5ErkJggg==';
+var KOTA_CONTOH = { Makassar: [-5.1263, 119.4083], Parepare: [-4.0135, 119.6255], Palopo: [-3.0016, 120.1955], Bulukumba: [-5.5571, 120.1949], Maros: [-5.0062, 119.5729], Pangkep: [-4.8306, 119.5500] };
+
 function dataContoh_(ctx) {
-  if (DB.all('Armada').length || DB.all('Pelanggan').length) throw galat_('VALIDATION', 'Data contoh hanya bisa dibuat saat master masih kosong.');
-  var pel = [['PT Semen Tonasa', 'Andi Rahman', '081234560001', 30], ['CV Karya Logistik', 'Budi Hartono', '081234560002', 14], ['PT Bosowa Agro', 'Citra Lestari', '081234560003', 21]];
-  DB.insert('Pelanggan', pel.map(function (p) { return { id_pelanggan: idBaru_('Pelanggan'), nama_perusahaan: p[0], nama_kontak: p[1], no_wa: wa62_(p[2]), termin_hari: p[3], opsi_notif: ['WA'], status: 'Aktif', alamat: 'Makassar' }; }));
+  if (DB.all('Armada').length || DB.all('Pelanggan').length) throw galat_('VALIDATION', 'Data contoh hanya bisa dibuat saat data induk (Armada & Pelanggan) masih kosong.');
+  _MODE_CONTOH = true; _BERKAS_CONTOH = null;
+  mulaiPenyanggaAT_();                     // tampung semua tulis, kirim per 10 record di akhir (hemat kuota & waktu)
+  try { var hasil = isiContoh_(ctx); selesaiPenyanggaAT_(); return hasil; }
+  catch (e) { buangPenyanggaAT_(); throw e; }
+  finally { _MODE_CONTOH = false; _BERKAS_CONTOH = null; _ATBUF = null; }
+}
+
+function isiContoh_(ctx) {
+  var antre0 = _ANTRE.length;
+  var tok = { owner: buatSesi_({ id_pengguna: ctx.u.id, peran: ctx.u.r, nama: ctx.u.n, darurat: ctx.u.d }) };
+  var aksi = function (nama, payload, token) {
+    var r = jalankan_({ action: nama, token: token || tok.owner, payload: payload || {} });
+    if (!r.ok) throw galat_('SERVER', 'Data contoh gagal di langkah ' + nama + ': ' + ((r.error || {}).message || '?'));
+    return r.data;
+  };
+  var baca = function (nama, payload, token) { payload = payload || {}; payload._fresh = true; return aksi(nama, payload, token); };
+  var iso = function (menitLalu) { return new Date(Date.now() - menitLalu * 60000).toISOString(); };
+  var j = function (jamLagi) { return new Date(Date.now() + jamLagi * 3600e3).toISOString(); };
+  var tglLalu = function (hari) { return tgl_(tambahHari_(new Date(), -hari)); };
   var depan = tgl_(tambahHari_(new Date(), 300));
-  var arm = [['DD 8123 XY', 'Tronton', 20], ['DD 8456 AB', 'Tronton', 20], ['DD 9012 KC', 'Fuso', 10], ['DD 7788 LM', 'Wingbox', 18], ['DD 1234 QR', 'CDD', 5], ['DD 5566 ST', 'CDD', 5]];
-  DB.insert('Armada', arm.map(function (a) { return { id_armada: idBaru_('Armada'), nopol: a[0], jenis: a[1], kapasitas_ton: a[2], status: 'Tersedia', exp_STNK: depan, exp_KIR: tgl_(tambahHari_(new Date(), 25)), exp_pajak: depan, area_operasi: 'Sulawesi Selatan' }; }));
-  var sop = [['Andi Saputra', '081300000001'], ['Rahmat Hidayat', '081300000002'], ['Dedi Kurniawan', '081300000003'], ['Hendra Wijaya', '081300000004']];
-  var hasil = [];
-  sop.forEach(function (s, i) { var r = mstSimpan_({ u: ctx.u, p: { tabel: 'Sopir', data: { nama: s[0], no_wa: s[1], jenis_SIM: 'B2 Umum', exp_SIM: depan, id_armada_default: DB.all('Armada')[i].id_armada, buat_akun: true, sandi: 'sopir12345' } } }); hasil.push(r); });
+
+  /* 1. data induk */
+  var pel = [['PT Sinar Semen Celebes', 'Andi Rahman', '081100000101', 30], ['CV Karya Logistik', 'Budi Hartono', '081100000102', 14],
+    ['PT Agro Makmur Sulawesi', 'Citra Lestari', '081100000103', 21], ['PT Nabati Sejahtera', 'Dewi Anggraini', '081100000104', 30]];
+  pel.forEach(function (p, i) { aksi('mst.simpan', { tabel: 'Pelanggan', data: { nama_perusahaan: p[0] + ' (Contoh)', nama_kontak: p[1], no_wa: p[2], email: 'pelanggan' + (i + 1) + '@example.com', termin_hari: p[3], opsi_notif: ['Email'], alamat: 'Makassar' } }); });
+  var arm = [['DD 8123 XY', 'Tronton', 20], ['DD 8456 AB', 'Tronton', 20], ['DD 9012 KC', 'Fuso', 10], ['DD 7788 LM', 'Wingbox', 18], ['DD 1234 QR', 'CDD', 5], ['DD 5566 ST', 'CDD', 5], ['DD 3344 UV', 'Pikap', 1.5]];
+  arm.forEach(function (a, i) { aksi('mst.simpan', { tabel: 'Armada', data: { nopol: a[0], jenis: a[1], kapasitas_ton: a[2], exp_STNK: depan, exp_KIR: tgl_(tambahHari_(new Date(), i === 0 ? 20 : 200)), exp_pajak: depan, area_operasi: 'Sulawesi Selatan' } }); });
+  var armada = DB.all('Armada'), A = function (jenis, i) { return armada.filter(function (a) { return a.jenis === jenis; })[i || 0]; };
+  var sop = [['Andi Saputra (Contoh)', '081100000201'], ['Rahmat Hidayat (Contoh)', '081100000202'], ['Dedi Kurniawan (Contoh)', '081100000203'], ['Hendra Wijaya (Contoh)', '081100000204']];
+  sop.forEach(function (s, i) { aksi('mst.simpan', { tabel: 'Sopir', data: { nama: s[0], no_wa: s[1], jenis_SIM: 'B2 Umum', exp_SIM: depan, id_armada_default: [A('Tronton').id_armada, A('Tronton', 1).id_armada, A('Fuso').id_armada, A('Wingbox').id_armada][i], buat_akun: true, sandi: 'sopir12345' } }); });
   var tr = [['Makassar', 'Parepare', 'Tronton', 4500000, 1500000, 4, 155], ['Makassar', 'Parepare', 'CDD', 2200000, 800000, 3.5, 155], ['Makassar', 'Palopo', 'Tronton', 8500000, 2800000, 9, 360],
-    ['Makassar', 'Bulukumba', 'Fuso', 3800000, 1200000, 4, 153], ['Maros', 'Pangkep', 'Wingbox', 2500000, 700000, 1.5, 30], ['Makassar', 'Kendari', 'Tronton', 15000000, 5000000, 20, 650]];
-  DB.insert('Tarif', tr.map(function (t) { return { id_tarif: idBaru_('Tarif'), kota_asal: t[0], kota_tujuan: t[1], jenis_armada: t[2], tarif_standar: t[3], uang_jalan_standar: t[4], estimasi_jam: t[5], jarak_km: t[6], jenis_muatan: '', aktif: true }; }));
-  return { pelanggan: pel.length, armada: arm.length, sopir: sop.length, tarif: tr.length, catatan: 'Sandi akun sopir contoh: sopir12345 (login dengan No. WA sopir).' };
+    ['Makassar', 'Bulukumba', 'Fuso', 3800000, 1200000, 4, 153], ['Maros', 'Pangkep', 'Wingbox', 2500000, 700000, 1.5, 30], ['Makassar', 'Kendari', 'Tronton', 15000000, 5000000, 20, 650], ['Makassar', 'Maros', 'Pikap', 650000, 200000, 1, 30]];
+  tr.forEach(function (t) { aksi('mst.simpan', { tabel: 'Tarif', data: { kota_asal: t[0], kota_tujuan: t[1], jenis_armada: t[2], tarif_standar: t[3], uang_jalan_standar: t[4], estimasi_jam: t[5], jarak_km: t[6] } }); });
+  aksi('mst.simpan', { tabel: 'Pengguna', data: { nama: 'Sari Dispatcher (Contoh)', peran: 'Admin', no_wa: '081100000301', sandi: 'admin12345' } });
+  aksi('mst.simpan', { tabel: 'Pengguna', data: { nama: 'Rina Keuangan (Contoh)', peran: 'Keuangan', no_wa: '081100000302', email: 'keuangan@example.com', sandi: 'keu123456' } });
+
+  var pengguna = DB.all('Pengguna'), sesi = function (wa) {
+    var u = pengguna.filter(function (x) { return wa62_(x.no_wa) === wa62_(wa); })[0];
+    var s = DB.cari('Sopir', function (x) { return x.id_pengguna === u.id_pengguna; })[0];
+    return buatSesi_({ id_pengguna: u.id_pengguna, peran: u.peran, nama: u.nama, id_sopir: s ? s.id_sopir : '' });
+  };
+  tok.admin = sesi('081100000301'); tok.keu = sesi('081100000302');
+  var pelanggan = DB.all('Pelanggan'), sopir = DB.all('Sopir'), tokS = sopir.map(function (s) { return sesi(s.no_wa); });
+
+  /* 2. alur order */
+  var titik = function (asal, tujuan) { return { lat_muat: KOTA_CONTOH[asal][0], lng_muat: KOTA_CONTOH[asal][1], lat_bongkar: KOTA_CONTOH[tujuan][0], lng_bongkar: KOTA_CONTOH[tujuan][1], alamat_muat: 'Gudang ' + asal, alamat_bongkar: 'Gudang Penerima ' + tujuan }; };
+  var buat = function (d) { if (d.jadwal_muat && new Date(d.jadwal_muat) < new Date()) d.tgl_order = tgl_(new Date(d.jadwal_muat)); return aksi('order.simpan', { data: d }, tok.admin).no_order; };
+  var jalur = function (a, b, n, sampai) { var out = []; for (var i = 0; i <= n; i++) { var f = i / n * sampai, bel = Math.sin(f * Math.PI) * 0.06; out.push([a[0] + (b[0] - a[0]) * f + bel * 0.4, a[1] + (b[1] - a[1]) * f - bel]); } return out; };
+  var jalan = function (no, iS, tahap, persen) {
+    var st = tokS[iS], o = DB.cari('Order', function (x) { return x.no_order === no; })[0], a = [Number(o.lat_muat), Number(o.lng_muat)], b = [Number(o.lat_bongkar), Number(o.lng_bongkar)];
+    ['Menuju Lokasi Muat', 'Proses Muat', 'Dalam Perjalanan', 'Tiba/Bongkar'].slice(0, tahap).forEach(function (s, k) {
+      var pos = s === 'Menuju Lokasi Muat' ? [a[0] - 0.03, a[1] + 0.02] : (s === 'Tiba/Bongkar' ? b : a);
+      aksi('sopir.status', { no: no, status: s, lat: pos[0], lng: pos[1], waktu: iso((tahap - k) * 70) }, st);
+    });
+    if (tahap >= 3) aksi('gps.kirim', { titik: jalur(a, b, 14, persen || 1).map(function (p, i, arr) { return { lat: p[0], lng: p[1], acc: 12, spd: 45 + (i % 4) * 5, bat: 90 - i * 2, t: iso((arr.length - i) * 12), src: 'Interval' }; }) }, st);
+    return st;
+  };
+  var pod = function (no, st, penerima, tujuan) {
+    ['Surat Jalan', 'Foto Bongkar'].forEach(function (x) { aksi('dok.unggah', { no: no, jenis: x, data: FOTO_CONTOH }, st); });
+    aksi('dok.unggah', { no: no, jenis: 'TTD Penerima', data: FOTO_CONTOH, nama_penerima: penerima }, st);
+    aksi('sopir.status', { no: no, status: 'Selesai (POD)', lat: KOTA_CONTOH[tujuan][0], lng: KOTA_CONTOH[tujuan][1], penerima: penerima }, st);
+  };
+  var tutupTrip = function (no) {
+    var ids = baca('biaya.list', { status: 'Menunggu' }, tok.keu).filter(function (b) { return b.no_order === no; }).map(function (b) { return b.id_biaya; });
+    if (ids.length) aksi('biaya.verifikasi', { ids: ids, setuju: true }, tok.keu);
+    var uj = baca('uj.list', {}, tok.keu).daftar.filter(function (u) { return u.no_order === no; })[0];
+    if (uj) aksi('uj.rekonsiliasi', { id: uj.id_uj }, tok.keu);
+  };
+
+  /* order aktif hari ini */
+  var o1 = buat(Object.assign({ id_pelanggan: pelanggan[0].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Parepare', jenis_armada: 'Tronton', jadwal_muat: j(-5), berat_ton: 24, jenis_muatan: 'Semen Curah', id_armada: A('Tronton').id_armada, id_sopir: sopir[0].id_sopir, konfirmasi: true }, titik('Makassar', 'Parepare')));
+  aksi('uj.beri', { no: o1, metode: 'Tunai' }, tok.keu);
+  var s0 = jalan(o1, 0, 3, 0.62);
+  aksi('biaya.catat', { no: o1, kategori: 'BBM', nominal: 450000, keterangan: 'SPBU Maros', data: FOTO_CONTOH }, s0);
+  aksi('biaya.catat', { no: o1, kategori: 'Tol', nominal: 185000, keterangan: 'Tol Seksi 4', data: FOTO_CONTOH }, s0);
+  var o2 = buat(Object.assign({ id_pelanggan: pelanggan[1].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Palopo', jenis_armada: 'Tronton', jadwal_muat: j(-1), berat_ton: 18, jenis_muatan: 'Sembako', id_armada: A('Tronton', 1).id_armada, id_sopir: sopir[1].id_sopir, konfirmasi: true }, titik('Makassar', 'Palopo')));
+  aksi('uj.beri', { no: o2, metode: 'Transfer', kode_akun: '1-201' }, tok.keu);
+  jalan(o2, 1, 1);
+  var o3 = buat(Object.assign({ id_pelanggan: pelanggan[3].id_pelanggan, kota_asal: 'Maros', kota_tujuan: 'Pangkep', jenis_armada: 'Wingbox', jadwal_muat: j(-4), berat_ton: 12, jenis_muatan: 'Minyak Goreng', id_armada: A('Wingbox').id_armada, id_sopir: sopir[3].id_sopir, konfirmasi: true }, titik('Maros', 'Pangkep')));
+  aksi('uj.beri', { no: o3, metode: 'Tunai' }, tok.keu);
+  var s3 = jalan(o3, 3, 4, 1);
+  aksi('dok.unggah', { no: o3, jenis: 'Foto Bongkar', data: FOTO_CONTOH }, s3);
+  aksi('biaya.catat', { no: o3, kategori: 'Bongkar-Muat', nominal: 250000, keterangan: 'Kuli bongkar', data: FOTO_CONTOH }, s3);
+  var o4 = buat(Object.assign({ id_pelanggan: pelanggan[2].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Bulukumba', jenis_armada: 'Fuso', jadwal_muat: j(-9), berat_ton: 8, jenis_muatan: 'Pupuk', id_armada: A('Fuso').id_armada, id_sopir: sopir[2].id_sopir, konfirmasi: true }, titik('Makassar', 'Bulukumba')));
+  aksi('uj.beri', { no: o4, metode: 'Tunai' }, tok.keu);
+  var s2 = jalan(o4, 2, 4, 1);
+  aksi('biaya.catat', { no: o4, kategori: 'BBM', nominal: 600000, data: FOTO_CONTOH }, s2);
+  pod(o4, s2, 'Pak Yusuf', 'Bulukumba');
+  tutupTrip(o4);
+  /* order terjadwal, draft, penawaran publik, dan diskon menunggu persetujuan Owner */
+  buat(Object.assign({ id_pelanggan: pelanggan[0].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Parepare', jenis_armada: 'CDD', jadwal_muat: j(5), berat_ton: 4.2, jenis_muatan: 'Kemasan', id_armada: A('CDD').id_armada, konfirmasi: true }, titik('Makassar', 'Parepare')));
+  buat(Object.assign({ id_pelanggan: pelanggan[2].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Bulukumba', jenis_armada: 'Fuso', jadwal_muat: j(20), berat_ton: 6, jenis_muatan: 'Gabah' }, titik('Makassar', 'Bulukumba')));
+  var oD = buat(Object.assign({ id_pelanggan: pelanggan[1].id_pelanggan, kota_asal: 'Makassar', kota_tujuan: 'Palopo', jenis_armada: 'Tronton', jadwal_muat: j(28), tarif_sepakat: 7000000, berat_ton: 20 }, titik('Makassar', 'Palopo')));
+  aksi('order.konfirmasi', { no: oD }, tok.admin);
+  aksi('pub.penawaran', { nama: 'Ibu Sari (Contoh)', perusahaan: 'UD Sumber Rezeki', wa: '081100000401', asal: 'Makassar', tujuan: 'Parepare', jenis_armada: 'CDD', tanggal: tgl_(tambahHari_(new Date(), 3)), muatan: 'Air mineral', berat: 4 }, '');
+
+  /* order selesai → invoice (lunas, bayar sebagian, lewat tempo) */
+  var selesaiLalu = function (iPel, asal, tujuan, jenis, iS, tarif) {
+    var no = buat(Object.assign({ id_pelanggan: pelanggan[iPel].id_pelanggan, kota_asal: asal, kota_tujuan: tujuan, jenis_armada: jenis, jadwal_muat: j(-30), id_armada: A(jenis).id_armada, id_sopir: sopir[iS].id_sopir, konfirmasi: true, tarif_sepakat: tarif }, titik(asal, tujuan)));
+    aksi('uj.beri', { no: no, metode: 'Tunai' }, tok.keu);
+    var st = jalan(no, iS, 4, 1);
+    aksi('biaya.catat', { no: no, kategori: 'BBM', nominal: Math.round(tarif * 0.12 / 1000) * 1000, data: FOTO_CONTOH }, st);
+    pod(no, st, 'Penerima Gudang', tujuan);
+    tutupTrip(no);
+    return no;
+  };
+  var x1 = selesaiLalu(0, 'Makassar', 'Parepare', 'Tronton', 1, 4500000), x2 = selesaiLalu(0, 'Maros', 'Pangkep', 'Wingbox', 3, 2500000),
+    x3 = selesaiLalu(1, 'Makassar', 'Parepare', 'CDD', 2, 2200000), x4 = selesaiLalu(2, 'Makassar', 'Bulukumba', 'Fuso', 2, 3800000);
+  var i1 = aksi('inv.buat', { id_pelanggan: pelanggan[0].id_pelanggan, orders: [x1, x2], kirim: true }, tok.keu);
+  aksi('inv.bayar', { no: i1.no_invoice, nominal: 3000000, tgl: tgl_(), metode: 'Transfer' }, tok.keu);
+  var i2 = aksi('inv.buat', { id_pelanggan: pelanggan[1].id_pelanggan, orders: [x3], kirim: true }, tok.keu);
+  aksi('inv.bayar', { no: i2.no_invoice, nominal: 2200000, tgl: tgl_(), metode: 'Transfer' }, tok.keu);
+  var i3 = aksi('inv.buat', { id_pelanggan: pelanggan[2].id_pelanggan, orders: [x4], kirim: true }, tok.keu);
+  aksi('kas.manual', { tgl: tgl_(), kode_akun: '1-201', kode_akun_lawan: '4-101', jenis: 'Masuk', nominal: 50000000, keterangan: 'Setoran modal kerja (contoh)' }, tok.owner);
+  aksi('kas.manual', { tgl: tgl_(), kode_akun: '1-201', kode_akun_lawan: '6-102', jenis: 'Keluar', nominal: 3500000, keterangan: 'Sewa kantor bulan ini (contoh)' }, tok.keu);
+  aksi('kas.manual', { tgl: tgl_(), kode_akun: '1-201', kode_akun_lawan: '5-102', jenis: 'Keluar', nominal: 1750000, keterangan: 'Ganti 2 ban (contoh)', id_armada: A('Tronton').id_armada }, tok.keu);
+
+  /* 3. mundurkan tanggal: order selesai 9–12 hari lalu, invoice ke-3 lewat jatuh tempo */
+  [x1, x2, x3, x4].forEach(function (no, k) {
+    var r = DB.cari('Order', function (x) { return x.no_order === no; })[0], h = 12 - k;
+    DB.update('Order', r, { tgl_order: tglLalu(h + 1), jadwal_muat: iso((h + 1) * 1440), waktu_tiba: iso(h * 1440 + 60), waktu_selesai: iso(h * 1440), eta: iso(h * 1440 + (k === 2 ? 120 : -30)) });
+  });
+  var inv3 = DB.cari('Invoice', function (x) { return x.no_invoice === i3.no_invoice; })[0];
+  DB.update('Invoice', inv3, { tgl_terbit: tglLalu(40), jatuh_tempo: tglLalu(19), status: 'Jatuh Tempo' });
+
+  /* 4. riwayat 5 bulan (order lunas) untuk grafik & laporan */
+  var rute = [['Makassar', 'Parepare', 'Tronton', 4500000], ['Makassar', 'Palopo', 'Tronton', 8500000], ['Makassar', 'Bulukumba', 'Fuso', 3800000], ['Maros', 'Pangkep', 'Wingbox', 2500000], ['Makassar', 'Parepare', 'CDD', 2200000]];
+  var riwayat = [], seq = 900;
+  for (var b = 5; b >= 1; b--) {
+    var n = 14 + b * 2 + (b % 2) * 5;
+    for (var q = 0; q < n; q++) {
+      var rr = rute[(q + b) % rute.length], ar = A(rr[2]) || armada[0], d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - b); d.setDate(1 + (q * 2) % 27); d.setHours(8, 0, 0, 0);
+      var t = Math.round(rr[3] * (1 + ((q % 5) - 2) * 0.03)), biaya = Math.round(t * (0.55 + (q % 7) * 0.025)), selesai = new Date(d.getTime() + 8 * 3600e3);
+      riwayat.push({ no_order: 'ORD-' + fmt_(d, 'yyMM') + '-' + (seq++), tgl_order: tgl_(d), id_pelanggan: pelanggan[q % pelanggan.length].id_pelanggan, kota_asal: rr[0], kota_tujuan: rr[1], jenis_armada: rr[2],
+        id_armada: ar.id_armada, id_sopir: sopir[q % sopir.length].id_sopir, status: 'Lunas', tarif_sepakat: t, total_uang_jalan: biaya, total_biaya_trip: biaya, laba_kotor: t - biaya,
+        margin_pct: Math.round((t - biaya) / t * 1000) / 10, jadwal_muat: d.toISOString(), waktu_tiba: new Date(selesai.getTime() - 3600e3).toISOString(), waktu_selesai: selesai.toISOString(),
+        eta: new Date(selesai.getTime() - (q % 9 === 0 ? 2 : 0.5) * 3600e3).toISOString(), dokumen_lengkap: 'Ya', jarak_tempuh_km: 150 + q * 3, catatan: 'Riwayat contoh', token_lacak: acak_(20) });
+    }
+  }
+  DB.insert('Order', riwayat);
+
+  _ANTRE.splice(antre0);   // jangan kirim WA/email/PDF untuk data contoh
+  audit_(ctx.u, 'data-contoh', 'Sistem', '', null, { pelanggan: pel.length, armada: arm.length, sopir: sop.length, order: 13 + riwayat.length });
+  return {
+    pelanggan: pel.length, armada: arm.length, sopir: sop.length, tarif: tr.length, order: 13 + riwayat.length, invoice: 3,
+    akun: [{ peran: 'Admin', masuk: '081100000301', sandi: 'admin12345' }, { peran: 'Keuangan', masuk: '081100000302', sandi: 'keu123456' }].concat(sop.map(function (s) { return { peran: 'Sopir', masuk: s[1], sandi: 'sopir12345' }; })),
+    catatan: 'Akun contoh: Admin 081100000301 / admin12345 · Keuangan 081100000302 / keu123456 · Sopir 0811000002xx / sopir12345. Nonaktifkan akun contoh sebelum dipakai sungguhan.'
+  };
 }
 
 /* ===== Migrasi.gs ===== */
@@ -2890,14 +3127,15 @@ function imporMaster_(ctx, t, rows, dry) {
   if (rows.length > 500) throw galat_('VALIDATION', 'Maksimal 500 baris per impor.');
   var pk = SK_(t).pk, indeks = {};
   DB.all(t).forEach(function (r) { indeks[plan.kunci(r)] = r; });
-  var hasil = { tambah: 0, ubah: 0, lewat: 0, galat: [], contoh: [] }, baru = [], ubah = [], dilihat = {};
+  var hasil = { tambah: 0, ubah: 0, lewat: 0, galat: [], contoh: [] }, baru = [], ubah = [], dilihat = {}, jenisBaruImpor = [];
   rows.forEach(function (raw, i) {
     var r = normalBaris_(t, raw), k = plan.kunci(r);
     var wajib = { Pelanggan: ['nama_perusahaan'], Armada: ['nopol', 'jenis'], Sopir: ['nama'], Tarif: ['kota_asal', 'kota_tujuan', 'jenis_armada', 'tarif_standar'] }[t];
     var kosong = wajib.filter(function (x) { return !r[x]; });
     if (kosong.length) { hasil.galat.push({ baris: i + 2, masalah: 'Kosong: ' + kosong.join(', ') }); return; }
     if (t === 'Armada' && !nopolValid_(r.nopol)) { hasil.galat.push({ baris: i + 2, masalah: 'Nopol tidak valid: ' + r.nopol }); return; }
-    if ((t === 'Armada' || t === 'Tarif') && r.jenis_armada === undefined && r.jenis && JENIS_ARMADA.indexOf(r.jenis) < 0) { hasil.galat.push({ baris: i + 2, masalah: 'Jenis armada tidak dikenal: ' + r.jenis }); return; }
+    if (t === 'Armada' && r.jenis) { var jb = jenisBaku_(r.jenis); if (jb) r.jenis = jb; else { r.jenis = String(r.jenis).replace(/\s+/g, ' ').trim(); if (jenisBaruImpor.indexOf(r.jenis) < 0) jenisBaruImpor.push(r.jenis); } }
+    if (t === 'Tarif' && r.jenis_armada) { var jt = jenisBaku_(r.jenis_armada) || (jenisBaruImpor.indexOf(r.jenis_armada) >= 0 ? r.jenis_armada : ''); if (!jt) { hasil.galat.push({ baris: i + 2, masalah: 'Jenis armada tidak dikenal: ' + r.jenis_armada + ' (tambahkan dulu lewat Master Armada)' }); return; } r.jenis_armada = jt; }
     if (dilihat[k]) { hasil.lewat++; return; } dilihat[k] = 1;
     var lama = indeks[k];
     if (lama) {
@@ -2909,7 +3147,9 @@ function imporMaster_(ctx, t, rows, dry) {
     }
     if (hasil.contoh.length < 5) hasil.contoh.push({ baris: i + 2, aksi: lama ? 'ubah' : 'tambah', data: r });
   });
+  if (jenisBaruImpor.length) hasil.jenis_baru = jenisBaruImpor;
   if (!dry) {
+    jenisBaruImpor.forEach(function (j) { tambahJenisArmada_(j); });
     baru.forEach(function (r) { r[pk] = idBaru_(t); });
     if (baru.length) DB.insert(t, baru);
     if (ubah.length) DB.updateBanyak(t, ubah);

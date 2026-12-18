@@ -1,4 +1,4 @@
-/* ArmadaKas — tema gelap navy + aksen oranye (PRD §7, desain Stitch) */
+/* PT. Mega Corindo Asia - Logistic and Transportation — tema gelap navy + aksen oranye (PRD §7, desain Stitch) */
 :root {
   --bg-base: #0A0F1C; --bg-surface: #111827; --bg-elevated: #1A2234; --bg-hi: #222C42; --border: #1F2A3D; --border-hi: #2C3A52;
   --primary: #FF7A1A; --primary-hover: #FF8F3D; --primary-soft: rgba(255, 122, 26, .14); --primary-glow: rgba(255, 122, 26, .35); --peach: #FFB68E;
@@ -49,6 +49,10 @@ p { margin: 0; }
 .nav { position: sticky; top: 0; z-index: 50; background: rgba(13, 19, 33, .92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
 .nav .wadah { height: var(--nav-h); display: flex; align-items: center; gap: 20px; }
 .logo { display: inline-flex; align-items: center; gap: 12px; font: 800 21px/1 var(--f-head); letter-spacing: -.01em; white-space: nowrap; }
+.logo > span:not(.kotak) { font-size: 16px; line-height: 1.08; white-space: normal; max-width: 9.2em; }
+.logo > span.merek { display: grid; gap: 4px; max-width: none; white-space: nowrap; }
+.logo .merek b { font: 800 16px/1.05 var(--f-head); }
+.logo .merek small { font: 600 11px/1.1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--primary); }
 .logo .kotak { width: 40px; height: 40px; border-radius: 10px; background: var(--primary); display: grid; place-items: center; color: #1a0a00; box-shadow: 0 6px 18px var(--primary-glow); }
 .logo .kotak.gelap { background: var(--bg-elevated); color: var(--primary); border: 1px solid var(--border-hi); box-shadow: none; }
 .menu { display: flex; gap: 6px; margin: 0 auto; align-items: center; }
@@ -419,3 +423,4 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   .nav, .nav-bawah, .toast-wadah, .btn, .banner-demo { display: none !important; }
   body { background: #fff; color: #111; } .kartu { border-color: #ddd; background: #fff; }
 }
+.formulir .g2 { align-items: start; }
